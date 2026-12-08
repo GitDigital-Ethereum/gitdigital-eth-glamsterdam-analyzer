@@ -1,3 +1,182 @@
+
+# GitDigital Eth Glamsterdam Analyzer
+
+A static analysis toolkit for auditing Ethereum client conformance and smart contract readiness ahead of the Glamsterdam upgrade (Amsterdam execution layer, Gloas consensus layer).
+
+https://img.shields.io/badge/License-Apache%202.0%20OR%20MIT-blue.svg
+https://img.shields.io/badge/Rust-1.80%2B-orange
+
+---
+
+## 📖 Introduction
+
+The Glamsterdam fork introduces a set of EIPs (notably EIP-7773, EIP-8037, and EIP-8038) that fundamentally alter gas accounting, block access lists, and fork‑choice logic across both the execution and consensus layers. This upgrade is expected to break existing smart contracts, off‑chain tooling, and even client implementations that have subtly divergent behaviour under the new rules.
+
+gitdigital-eth-glamsterdam-analyzer is a dedicated toolkit designed to help developers, auditors, and client teams identify these risks before the fork activates. It provides the analysis primitives needed to:
+
+· Scan client code (Geth, Reth, Nethermind, Besu, Erigon, etc.) for conformance gaps against the Glamsterdam specification.
+· Check smart contracts against the new gas invariants introduced by EIP‑8037/8038 (e.g., the state‑gas reservoir, contract creation cost increases, and refund mechanics).
+· Cross‑reference findings with public hive test results and known client issues to avoid false positives.
+
+This repository complements the Hegota Witness (stateless validation) tooling within the GitDigital‑Ethereum ecosystem, forming a complete suite for ensuring Ethereum readiness.
+
+---
+
+### ✨ Features
+
+· Client Conformance Scanning – Enumerate the EIPs scheduled for Glamsterdam and compare each client’s implementation against the canonical execution/consensus specifications.
+· Gas Invariant Detection – Flag code patterns that assume pre‑Glamsterdam gas semantics (e.g., fixed gas stipends, gasleft() arithmetic, or storage‑refund assumptions).
+· Severity & Confidence Scoring – Every finding is rated by severity (fork‑choice divergence, valid block rejection, etc.) and confidence, with a “disprove” pass to eliminate false positives.
+· Public‑Data‑Only Operation – Works exclusively from public specifications, client source code, and public test results; no private node access is required.
+· AI‑Agent Friendly – Designed to be pointed at a codebase alongside an AI agent (e.g., “Check my contracts against the invariants in glamsterdam‑gas‑invariants”) for automated auditing.
+· Extensible Rule Engine – The invariant set and EIP mappings are data‑driven, making it straightforward to add new rules as the specification evolves.
+
+---
+
+#### 🛠 Tech Stack
+
+Layer Technology
+Language Rust (for performance‑critical analysis)
+Analysis Targets Solidity contracts, Rust/Go/Java/Nim client code
+Specification Sources execution-specs, consensus-specs, EIP‑7773
+License Apache‑2.0 OR MIT
+
+---
+
+##### 📋 Prerequisites
+
+· Rust toolchain (stable)
+· Git (to pin client commits for analysis)
+· Optionally, a local clone of the client repositories you wish to analyze (Geth, Reth, etc.)
+
+---
+
+##### 🚀 Installation
+
+```bash
+git clone https://github.com/GitDigital-Ethereum/gitdigital-eth-glamsterdam-analyzer.git
+cd gitdigital-eth-glamsterdam-analyzer
+cargo build --release
+```
+
+The binary will be available at target/release/glamsterdam-analyzer.
+
+---
+
+### 🧑‍💻 Usage
+
+Scanning a Client Codebase
+
+Point the analyzer at a client repository and the relevant specification commit:
+
+```bash
+glamsterdam-analyzer scan-client \
+  --client-path ./go-ethereum \
+  --spec-commit <pinned-commit> \
+  --eips 8037,8038,7732
+```
+
+The tool will output a ranked list of candidate conformance bugs, each with:
+
+· The EIP and spec citation.
+· The exact file and line in the client.
+· The condition under which behaviour diverges.
+· A confidence and severity rating.
+
+Checking Smart Contract Invariants
+
+To audit a Solidity contract against the Glamsterdam gas invariants:
+
+```bash
+glamsterdam-analyzer check-contract \
+  --contract ./MyContract.sol \
+  --invariants all
+```
+
+This will flag patterns such as:
+
+· Hard‑coded gas limits that become insufficient under the new pricing.
+· Assumptions that gasleft() monotonically decreases.
+· Reliance on storage refunds that are now returned at the end of the transaction.
+
+Generating a Report
+
+```bash
+glamsterdam-analyzer report \
+  --input findings.json \
+  --format markdown \
+  --output glamsterdam-audit.md
+```
+
+---
+
+#### 🎯 The Glamsterdam Invariants (Sample)
+
+The analyzer is built around the publicly documented gas invariants. A subset includes:
+
+ID Old Assumption What Changed
+INV-1 A failed call reverts the whole transaction With the state‑gas reservoir, storage writes after a failed call can still succeed.
+INV-2 Deleting a value set earlier gives no gas back until the end Clearing a slot can return 97,920 state gas immediately.
+INV-3 Gas used by a reverting call is gone A reverting call hands back its storage gas, potentially leaving the caller with more gas than expected.
+INV-4 A fixed gas amount is enough Storage creation now costs 5–8× more; hard‑coded gas limits must become dynamic.
+INV-7 The 2,300 transfer/send stipend is sufficient It can no longer create a storage slot.
+
+For the full set, see the invariants/ directory and the upstream ethereum/glamsterdam-gas-invariants repository.
+
+---
+
+##### 📂 Project Structure (Overview)
+
+```
+gitdigital-eth-glamsterdam-analyzer/
+├── src/                  # Rust source code
+│   ├── scanner/          # Client code scanning logic
+│   ├── invariants/       # Gas invariant rules
+│   └── report/           # Output formatting
+├── invariants/           # Markdown definitions of each invariant
+├── tests/                # Test suite
+├── Cargo.toml
+└── README.md
+```
+
+The exact layout may evolve. Refer to the repository for the most up‑to‑date structure.
+
+---
+
+###### 🤝 Contributing
+
+Contributions are welcome. If you find a missing invariant or a false positive, please open an issue or submit a pull request. Ensure your changes pass cargo test before submitting.
+
+---
+
+### 📄 License
+
+Licensed under either of:
+
+· Apache License, Version 2.0
+· MIT License
+
+at your option.
+
+---
+
+#### 🙏 Acknowledgments
+
+· The Ethereum Foundation and EthLabs for their public work on the Glamsterdam specification and gas invariants.
+· The ChainSecurity team for their early analysis of Glamsterdam‑related risks.
+· The broader GitDigital‑Ethereum ecosystem, including the Hegota Witness project, for pushing the boundaries of Ethereum client tooling.
+
+---
+
+##### 📚 Resources
+
+· Glamsterdam Gas Invariants (upstream): https://github.com/ethereum/glamsterdam-gas-invariants
+· EIP-7773 (Glamsterdam Meta‑EIP): https://eips.ethereum.org/EIPS/eip-7773
+· Glamsterdam Client Conformance Review: Public reports from the Ethereum Foundation and community auditors.
+
+
+
+
 # [Slither, the smart contract static analyzer](https://crytic.github.io/slither/slither.html)
 
 <img src="https://raw.githubusercontent.com/crytic/slither/master/logo.png" alt="Slither Static Analysis Framework Logo" width="500" />
